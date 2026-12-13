@@ -1,0 +1,125 @@
+test_that("the paper list has 18 papers, each with a DOI or a URL, an APA entry and a topic", {
+  p <- research_papers()
+  expect_equal(nrow(p), 18)
+  expect_true(all(nzchar(p$doi) | nzchar(p$url)))
+  expect_true(all(grepl("^https://", p$link)))
+  expect_true(all(p$year >= 2019 & p$year <= 2026))
+  expect_false(anyDuplicated(p$title) > 0)
+  expect_true(all(p$topic %in% RESEARCH_TOPICS))
+  expect_true(all(nzchar(p$relevance)))
+  apa <- research_apa(p)
+  expect_length(apa, 18)
+  expect_true(all(grepl("^.+ \\([0-9]{4}\\)\\. ", apa)))
+  expect_true(all(mapply(function(a, l) grepl(l, a, fixed = TRUE), apa, p$link)))
+  expect_true(all(grepl("<em>", research_apa(p, html = TRUE), fixed = TRUE)))
+})
+
+test_that("the five roles come from the discussion prep and carry no invented names", {
+  r <- research_roles()
+  expect_equal(r$role, paste0("R", 1:5))
+  expect_equal(RESEARCH_TEAM_NAMES, paste("Member", 1:5))
+})
+
+test_that("local paper search needs every word and ignores case", {
+  p <- research_papers()
+  expect_equal(nrow(research_search_local(p, "")), 18)
+  c1 <- research_search_local(p, "CONFORMAL")
+  expect_gt(nrow(c1), 3)
+  expect_true(all(grepl("conformal", tolower(paste(c1$title, c1$topic, c1$relevance)), fixed = TRUE)))
+  expect_equal(nrow(research_search_local(p, "zebra giraffe")), 0)
+})
+
+test_that("an unavailable or failing paper search degrades without an error", {
+  skip_if(exists("web_search", mode = "function"), "the real web_search exists; covered below by mocking")
+  expect_false(research_online_search("conformal")$ok)
+})
+
+test_that("a working web_search is used and a failing one is survived", {
+  ok <- function(query, kind = "web") list(source = "Mock", results = list(
+    list(title = "A paper", year = 2024, venue = "Venue", doi_or_url = "https://doi.org/10.1/x")))
+  bad <- function(query, kind = "web") stop("offline")
+  e <- globalenv()
+  had <- exists("web_search", envir = e, inherits = FALSE)
+  old <- if (had) get("web_search", envir = e)
+  on.exit(if (had) assign("web_search", old, envir = e) else if (exists("web_search", envir = e, inherits = FALSE)) rm("web_search", envir = e))
+  assign("web_search", ok, envir = e)
+  r <- research_online_search("x")
+  expect_true(r$ok)
+  expect_equal(r$results$title, "A paper")
+  expect_equal(r$results$link, "https://doi.org/10.1/x")
+  assign("web_search", bad, envir = e)
+  expect_false(research_online_search("x")$ok)
+})
+
+test_that("H1 to H3 numbers match fresh computations", {
+  skip_if_no_lab()
+  z <- research_numbers(lab)
+  st <- lab$stable
+  m <- lm(Response_Time ~ Packet_Rate + Bandwidth + Active_Connections + CPU_Usage, st)
+  fs <- summary(m)$fstatistic
+  expect_equal(z$f_mlr, unname(fs[["value"]]), tolerance = 1e-6)
+  expect_equal(c(z$df1_mlr, z$df2_mlr), unname(fs[2:3]))
+  expect_equal(z$f_mlr_crit, qf(0.95, fs[[2]], fs[[3]]))
+  expect_equal(z$r2, summary(m)$r.squared, tolerance = 1e-6)
+  expect_gt(z$f_poly, z$f_poly_crit)
+  kn <- saturation_knee(st, boot = 0)$ms
+  expect_equal(z$knee, kn$knee)
+  expect_equal(c(z$knee_lo, z$knee_hi), kn$ci)
+  expect_true(z$knee_lo <= z$knee && z$knee <= z$knee_hi)
+  expect_true(z$knee > 50 && z$knee < 100)
+  lg <- logistic_models(lab)$attack
+  expect_equal(z$auc, lg$cv_auc)
+  expect_equal(z$auc, auc_rank(lg$y, lg$cv_probs), tolerance = 1e-9)
+  expect_gt(z$auc, 0.5)
+  g <- suppressWarnings(glm(lg$formula, data = lg$data, family = binomial))
+  expect_equal(z$lr, g$null.deviance - g$deviance, tolerance = 1e-4)
+  expect_equal(z$lr_crit, qchisq(0.95, z$lr_df))
+  expect_true(z$f_mlr > z$f_mlr_crit)
+  expect_true(z$f_poly > z$f_poly_crit)
+  expect_true(z$lr > z$lr_crit)
+  expect_true(z$coverage_all > 0.85 && z$coverage_all <= 1)
+  expect_true(z$stress_champ < z$stress_mlr)
+  expect_equal(z$n_stable, 361)
+  expect_equal(z$n_runs, 500)
+})
+
+test_that("the Research tab renders every section and its links set go()", {
+  skip_if_no_lab()
+  ui <- htmltools::renderTags(research_ui("rs"))$html
+  expect_match(ui, "Research", fixed = TRUE)
+  expect_equal(lengths(regmatches(ui, gregexpr("class=\"card-header", ui)))[[1]] >= 10, TRUE)
+  shiny::testServer(research_server, args = list(lab = lab), {
+    session$setInputs(q = "", topic = "", yr = "", find_q = "", find = 0, reset = 0)
+    for (o in c("abstract", "hyps", "method", "results", "papers", "refs")) {
+      html <- output[[o]]$html
+      expect_true(is.character(html) && nzchar(html), info = o)
+    }
+    expect_match(output$abstract$html, "steady-state", fixed = TRUE)
+    expect_equal(lengths(regmatches(output$hyps$html, gregexpr("status-chip rs-chip", output$hyps$html)))[[1]], 3)
+    expect_match(output$papers$html, "Showing 18 of 18 papers", fixed = TRUE)
+    expect_equal(lengths(regmatches(output$refs$html, gregexpr("<li>", output$refs$html)))[[1]], 18)
+    expect_match(output$refs$html, "data-copy", fixed = TRUE)
+    expect_null(session$getReturned()$go())
+    session$setInputs(topic = "Conformal prediction")
+    expect_false(grepl("Showing 18", output$papers$html, fixed = TRUE))
+    session$setInputs(topic = "", yr = "2019-2021")
+    expect_match(output$papers$html, "Showing [0-9]+ of 18")
+    session$setInputs(yr = "", q = "zebra")
+    expect_match(output$papers$html, "No paper in our list matches", fixed = TRUE)
+    session$setInputs(q = "")
+    session$setInputs(find_q = "conformal", find = 1)
+    expect_true(nzchar(output$found$html))
+    session$setInputs(find_q = "", find = 2)
+    expect_match(output$found$html, "Type a few keywords", fixed = TRUE)
+    session$setInputs(go_fit = 1)
+    expect_equal(session$getReturned()$go()$tab, "basics")
+    n1 <- session$getReturned()$go()$n
+    session$setInputs(go_knee = 1)
+    expect_equal(session$getReturned()$go()$tab, "selection")
+    expect_gt(session$getReturned()$go()$n, n1)
+    session$setInputs(go_attack = 1)
+    expect_equal(session$getReturned()$go()$tab, "logistic")
+    session$setInputs(go_stress = 1, go_cover = 1, go_ewma = 1, go_diag = 1, go_curve = 1)
+    expect_true(session$getReturned()$go()$tab %in% names(RESEARCH_TABS))
+  })
+})
