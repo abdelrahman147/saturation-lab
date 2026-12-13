@@ -1,0 +1,6 @@
+args <- commandArgs(TRUE)
+source("R/i18n.R", encoding = "UTF-8")
+keys <- names(I18N$en)
+pairs <- lapply(keys, function(k) list(en = I18N$en[[k]], ar = I18N$ar[[k]]))
+con <- file(args[1], "w", encoding = "UTF-8")
+writeLines(jsonlite::toJSON(pairs, auto_unbox = TRUE, pretty = FALSE), con); close(con)
