@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>DDoS Saturation Lab</title>
+<link rel="icon" type="image/svg+xml" href="../www/favicon.svg">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+  @font-face { font-family: "Bagel Fat One"; src: url("../www/fonts/bagel-fat-one-400.woff2") format("woff2"); font-display: block; }
+  @font-face { font-family: "Figtree"; font-weight: 400 800; src: url("../www/fonts/figtree-var.woff2") format("woff2"); font-display: block; }
+  html, body { height: 100%; margin: 0; background: #F7EBD6; overflow: hidden; }
+  body { display: grid; place-items: center; font-family: "Figtree", "Segoe UI", sans-serif; color: #2B1A14; }
+  main { display: flex; flex-direction: column; align-items: center; gap: 18px; animation: rise .5s cubic-bezier(.2,.7,.2,1) both; }
+  .boyle { width: 112px; height: 112px; animation: bob 2.4s ease-in-out infinite; }
+  h1 { margin: 0; font: 400 44px/1 "Bagel Fat One", "Figtree", sans-serif; letter-spacing: .01em; }
+  h1 span { color: #2A5BB0; }
+  .bar { width: 240px; height: 3px; background: rgba(42,91,176,.16); border-radius: 2px; overflow: hidden; }
+  .bar i { display: block; height: 100%; width: 38%; background: #2A5BB0; border-radius: 2px; animation: slide 1.3s ease-in-out infinite; }
+  p { margin: 0; font-size: 14px; opacity: .62; min-height: 1.3em; }
+  body.go main { animation: out .25s ease-in both; }
+  @keyframes rise { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+  @keyframes bob { 0%,100% { transform: translateY(0); } 50% { transform: translateY(-5px); } }
+  @keyframes slide { 0% { transform: translateX(-110%); } 100% { transform: translateX(300%); } }
+  @keyframes out { to { opacity: 0; transform: scale(.98); } }
+  @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; } }
+</style>
+</head>
+<body>
+<main>
+
+  <svg class="boyle" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="Boyle the kettle"><rect width="64" height="64" rx="16" fill="#2A5BB0"/><path d="M46 31C60 28 60 50 46 52" fill="none" stroke="#F7EBD6" stroke-width="6" stroke-linecap="round"/><path d="M16 47C9 45 6 36 4 26L13 23C15 32 19 36 25 37Z" fill="#F7EBD6"/><ellipse cx="31" cy="40" rx="20" ry="16.5" fill="#F7EBD6"/><path d="M20 26C21 15 41 15 42 26Z" fill="#F7EBD6" stroke="#2A5BB0" stroke-width="2"/><circle cx="31" cy="13" r="4.4" fill="#F4A3BE"/><circle cx="24.5" cy="39" r="3.5" fill="#2B1A14"/><circle cx="37.5" cy="39" r="3.5" fill="#2B1A14"/><path d="M25 46Q31 51 37 46" fill="none" stroke="#2B1A14" stroke-width="3" stroke-linecap="round"/></svg>
+  <h1>Saturation <span>Lab</span></h1>
+  <div class="bar" aria-hidden="true"><i></i></div>
+  <p id="msg">Warming up the lab</p>
+</main>
+<script>
+(function () {
+  var port = new URLSearchParams(location.search).get("port");
+  var msg = document.getElementById("msg");
+  var t0 = Date.now(), done = false;
+  if (!/^\d{2,5}$/.test(port || "")) { msg.textContent = "Start the lab from Saturation Lab or run_desktop.bat."; return; }
+  var base = "http://127.0.0.1:" + port + "/";
+  function go() {
+    if (done) return; done = true;
+    document.body.className = "go";
+    setTimeout(function () { location.replace(base + "?desktop=1"); }, 220);
+  }
+  // Two ways to learn the server is up. 1) fetch to the port (no-cors). 2) the
+  // launcher also writes a tiny local ready.js file, read with a script tag, for
+  // browsers that ask permission before a local file page may reach 127.0.0.1.
+  var ready = new URLSearchParams(location.search).get("ready");
+  function checkFile() {
+    if (!ready || done) return;
+    var el = document.createElement("script");
+    el.src = ready + (ready.indexOf("?") < 0 ? "?" : "&") + "t=" + Date.now();
+    el.onload = function () { el.remove(); if (window.__labReady == port) go(); };
+    el.onerror = function () { el.remove(); };
+    document.head.appendChild(el);
+  }
+  function poll() {
+    if (done) return;
+    var s = (Date.now() - t0) / 1000;
+    if (s > 25) msg.textContent = "First start on this computer can take a few minutes";
+    else if (s > 8) msg.textContent = "Loading the models";
+    checkFile();
+    var ctl = new AbortController(), to = setTimeout(function () { ctl.abort(); }, 1500);
+    fetch(base, { mode: "no-cors", cache: "no-store", signal: ctl.signal })
+      .then(function () { clearTimeout(to); go(); })
+      .catch(function () { clearTimeout(to); setTimeout(poll, 300); });
+  }
+  poll();
+})();
+</script>
+</body>
+</html>
