@@ -1,10 +1,36 @@
 # DDoS Saturation Lab
 
-**Modern Regression, Project 3: DDoS Attack Impact.** An interactive R Shiny system that predicts a web server's
-response time during a DDoS attack from four network indicators. It climbs a ladder of models, from multiple linear
-regression and polynomial regression to queueing-theory models, a GAM and a random forest. It reports honest prediction
-intervals, explains each prediction, warns before the SLA breaks, and includes an AI analyst that answers questions
-using the lab's own models.
+**Try it: [saturationlab.site](https://saturationlab.site)** · [Download for Windows](https://github.com/abdelrahman147/saturation-lab/releases/latest/download/SaturationLab-Setup.exe) (260 MB, works offline)
+
+[![The landing page: Boyle the kettle and the Enter the lab button](docs/img/landing.png)](https://saturationlab.site)
+
+How slow does a web server get while it is under a DDoS attack, and can you see it coming? This is my project for
+the Modern Regression course (Project 3: DDoS Attack Impact). It predicts a server's response time from four network
+indicators: packet rate, bandwidth, active connections and CPU usage.
+
+I could not find a real dataset that fits the brief, and attacking a real server was never an option, so the data are
+simulated: 500 attack experiments on a queueing model built with `simmer`. That has one big advantage. The mechanism
+behind the data is known, so every model can be checked against it.
+
+The lab climbs a ladder of ten models, from multiple linear regression and polynomial regression up to queueing-theory
+fits, a GAM and a random forest. The honest result: the physics-based model did not win. The GAM did, and the app says so.
+
+## What it looks like
+
+| Attack console | Live attack |
+|---|---|
+| ![Attack console: set the traffic, read the SLA verdict, three prediction intervals and Shapley contributions](docs/img/console.png) | ![Live attack: a flood replay with the early warning firing before the SLA breaks](docs/img/live.png) |
+| Move the sliders, get a predicted response time with three 95% intervals and an SLA verdict. | Replay a flood. The detector raises the alarm before response time breaks the target. |
+
+| Model lab | AI analyst |
+|---|---|
+| ![Model lab: the ten models compared on unseen runs](docs/img/modellab.png) | ![AI analyst answering a question with numbers checked against the models](docs/img/analyst.png) |
+| Ten models compared on runs they never saw. | Ask a question in plain words. Every number in the answer is checked against the models. |
+
+Boyle, the kettle, is the status light: calm when the server is fine, boiling when it is not. The whole interface
+also works in Arabic.
+
+## Where the brief is covered
 
 | Brief requirement | Where it is |
 |---|---|
@@ -20,9 +46,13 @@ using the lab's own models.
 
 ## Run it
 
-**Any Windows PC, no R needed:** run `dist\SaturationLab-Setup.exe`. It installs the lab with its own copy of R and
-every package (no internet, no admin rights), and adds a Saturation Lab icon to the Desktop and Start menu. Windows
-may warn that the file is unsigned: click More info > Run anyway. Rebuild it with
+**In the browser:** open [saturationlab.site](https://saturationlab.site). Nothing to install.
+
+**On any Windows PC, no R needed:** download
+[SaturationLab-Setup.exe](https://github.com/abdelrahman147/saturation-lab/releases/latest/download/SaturationLab-Setup.exe)
+and run it. It installs the lab with its own copy of R and every package (no internet, no admin rights) and adds a
+Saturation Lab icon to the Desktop and Start menu. Windows may warn that the file is unsigned: click
+More info > Run anyway. To build the installer yourself:
 `powershell -ExecutionPolicy Bypass -File installer\build_installer.ps1`. Details in `docs/DELIVERY.md`.
 
 **Windows, with R installed:** double-click `run_app.bat`. It finds R, installs the exact package versions on first start
